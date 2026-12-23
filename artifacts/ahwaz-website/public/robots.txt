@@ -1,10 +1,16 @@
 User-agent: *
 Allow: /
+Allow: /api/products
+Allow: /api/articles
+Allow: /api/settings
 
-# Disallow private admin panels and internal API routes
+# Disallow private admin panels and sensitive internal API routes
 Disallow: /admin
 Disallow: /admin/
-Disallow: /api/
+Disallow: /api/admin/
+Disallow: /api/auth/
+Disallow: /api/submissions
+Disallow: /api/visit
 
 # Sitemap location for Googlebot, Bingbot and search engines
 Sitemap: https://flonexis.com/sitemap.xml

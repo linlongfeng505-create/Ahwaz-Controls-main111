@@ -44,7 +44,7 @@ const HARDCODED_CATEGORIES = [
   },
   {
     id: "domon-valve",
-    title: "Domon Valve",
+    title: "Dome Valve",
     description: "Specialist dome valves for bulk solids, powder, and fly ash conveying.",
     image: "/images/cat-domon-valve.png",
     models: [

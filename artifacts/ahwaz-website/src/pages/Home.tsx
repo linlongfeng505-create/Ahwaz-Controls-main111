@@ -62,7 +62,7 @@ export default function Home() {
   const categories = [
     { title: t("cat.pressure.title", "Pressure Transmitters"), image: "/images/cat-pressure.png", desc: t("cat.pressure.desc", "Absolute, gauge, and differential pressure measurement.") },
     { title: t("cat.valve.title", "Valve Positioners"), image: "/images/cat-valves.png", desc: t("cat.valve.desc", "Digital and smart positioners for precise valve control.") },
-    { title: t("cat.domon.title", "Domon Valve"), image: "/images/cat-domon-valve.png", desc: t("cat.domon.desc", "Specialist dome valves for bulk solids, powder, and fly ash conveying systems.") },
+    { title: t("cat.domon.title", "Dome Valve"), image: "/images/cat-domon-valve.png", desc: t("cat.domon.desc", "Specialist dome valves for bulk solids, powder, and fly ash conveying systems.") },
     { title: t("cat.sootblower.title", "Soot Blowers"), image: "/images/cat-sootblower.png", desc: t("cat.sootblower.desc", "Industrial soot blowing equipment for boiler and heat exchanger cleaning.") },
   ];
 

@@ -68,7 +68,7 @@ function parseBrands(raw: string | undefined): BrandItem[] {
 const DEFAULT_CATEGORIES = [
   "Pressure Transmitters",
   "Valve Positioners",
-  "Domon Valve",
+  "Dome Valve",
   "Soot Blowers",
   "Safety / ESD Devices",
   "Actuators",
@@ -279,7 +279,7 @@ export default function Admin() {
 
   const { data: settingsData } = useQuery<SiteSettings>({
     queryKey: ["admin-settings"],
-    queryFn: () => fetch("/api/settings").then(r => r.json()),
+    queryFn: () => apiFetch("/api/settings", {}, password),
     enabled: authed,
   });
 

@@ -254,7 +254,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <ul className="space-y-3 text-sm text-primary-foreground/70">
                 <li><Link href="/products"><span className="hover:text-accent cursor-pointer transition-colors">{t("cat.pressure.title", "Pressure Transmitters")}</span></Link></li>
                 <li><Link href="/products"><span className="hover:text-accent cursor-pointer transition-colors">{t("cat.valve.title", "Valve Positioners")}</span></Link></li>
-                <li><Link href="/products"><span className="hover:text-accent cursor-pointer transition-colors">{t("cat.domon.title", "Domon Valve")}</span></Link></li>
+                <li><Link href="/products"><span className="hover:text-accent cursor-pointer transition-colors">{t("cat.domon.title", "Dome Valve")}</span></Link></li>
                 <li><Link href="/products"><span className="hover:text-accent cursor-pointer transition-colors">{t("cat.sootblower.title", "Soot Blowers")}</span></Link></li>
               </ul>
             </div>

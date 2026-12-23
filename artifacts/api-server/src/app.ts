@@ -5,13 +5,75 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import router from "./routes";
+import sitemapRouter from "./routes/sitemap";
 import { logger } from "./lib/logger";
 import { initDb, db, productsTable, articlesTable, settingsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { notifyGoogleCrawler, getWecomWebhookUrl } from "./lib/notify-visit";
 
 // Regex for Google bots
 const GOOGLE_BOT_REGEX = /Googlebot|Google-Extended|GoogleOther|Storebot-Google|Google-InspectionTool/i;
+
+const KNOWN_STATIC_ROUTES = new Set([
+  "products",
+  "articles",
+  "brands",
+  "industries",
+  "about",
+  "contact",
+  "admin",
+]);
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function cleanPlainText(str: string, maxLen = 160): string {
+  const cleaned = str
+    .replace(/<[^>]*>/g, " ")
+    .replace(/^#+\s*/gm, "")
+    .replace(/[*_`~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  const cut = cleaned.slice(0, maxLen);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > maxLen * 0.6 ? cut.slice(0, lastSpace) : cut).trim() + "...";
+}
+
+function cleanHeading(str: string): string {
+  return str.replace(/^#+\s*/, "").trim();
+}
+
+function safeJsonLd(obj: unknown): string {
+  return JSON.stringify(obj).replace(/</g, "\\u003c");
+}
+
+function renderMarkdownAsBasicHtml(md: string): string {
+  const lines = md.split(/\r?\n/);
+  const blocks: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith("### ")) {
+      blocks.push(`<h3>${escapeHtml(line.slice(4))}</h3>`);
+    } else if (line.startsWith("## ")) {
+      blocks.push(`<h2>${escapeHtml(line.slice(3))}</h2>`);
+    } else if (line.startsWith("# ")) {
+      blocks.push(`<h2>${escapeHtml(line.slice(2))}</h2>`);
+    } else if (line.startsWith("- ") || line.startsWith("* ")) {
+      blocks.push(`<p>• ${escapeHtml(line.slice(2))}</p>`);
+    } else {
+      blocks.push(`<p>${escapeHtml(line)}</p>`);
+    }
+  }
+  return blocks.join("\n");
+}
 
 const app: Express = express();
 app.set("trust proxy", 1);
@@ -44,6 +106,9 @@ initDb()
   .then(() => logger.info("Database initialized"))
   .catch((err) => logger.error({ err }, "Database initialization failed"));
 
+// Root SEO routes (/sitemap.xml and /robots.txt) — MUST be registered before static & SPA fallback
+app.use("/", sitemapRouter);
+
 // API routes
 app.use("/api", router);
 
@@ -57,13 +122,12 @@ const _dirname =
 const STATIC_DIR = path.resolve(_dirname, "../../ahwaz-website/dist/public");
 
 if (fs.existsSync(STATIC_DIR)) {
-  app.use(express.static(STATIC_DIR));
+  // index: false ensures "/" also flows through dynamic SEO, SSR content & crawler tracking
+  app.use(express.static(STATIC_DIR, { index: false }));
 
-  let indexHtml = fs.readFileSync(path.join(STATIC_DIR, "index.html"), "utf8");
+  const indexHtml = fs.readFileSync(path.join(STATIC_DIR, "index.html"), "utf8");
 
-  // SPA fallback: all non-API routes serve index.html so frontend routing works
-  // Supports dynamic SEO injection for /id/, /vi/, /ar/ routes
-  // Returns HTTP 404 for deleted products/articles so search engines de-index them
+  // SPA fallback: all non-API routes serve index.html with dynamic SEO, JSON-LD & SSR fallback HTML
   app.get(/.*/, async (req, res, next) => {
     if (req.path.startsWith("/api/")) return next();
 
@@ -96,134 +160,361 @@ if (fs.existsSync(STATIC_DIR)) {
       let modifiedHtml = indexHtml;
       const pathParts = req.path.split("/").filter(Boolean);
       let lang = "en";
-      let isRtl = false;
-      // Track whether a detail page resource was found (null = not a detail page)
+      // Track whether a page/resource was found (false = return HTTP 404 + noindex)
       let resourceFound: boolean | null = null;
 
       // Detect language prefix
       if (["id", "vi", "ar"].includes(pathParts[0])) {
         lang = pathParts[0];
-        pathParts.shift(); // remove lang from parts
+        pathParts.shift();
       }
 
       if (lang === "ar") {
-        isRtl = true;
         modifiedHtml = modifiedHtml.replace('<html lang="en">', '<html lang="ar" dir="rtl">');
       } else if (lang !== "en") {
         modifiedHtml = modifiedHtml.replace('<html lang="en">', `<html lang="${lang}">`);
       }
 
-      // Dynamic SEO
-      let title = "Flonexis | Industrial Instrumentation & Process Control Supplier";
-      let description = "B2B wholesale supplier of industrial instrumentation and process control equipment.";
+      const host = req.get("host") || "flonexis.com";
+      const proto = req.headers["x-forwarded-proto"]?.toString().split(",")[0].trim() || req.protocol || "https";
+      const baseUri = process.env.SITE_URL ? process.env.SITE_URL.replace(/\/$/, "") : `${proto}://${host}`;
+      const langPrefix = lang !== "en" ? `/${lang}` : "";
 
-      if (pathParts[0] === "products" && pathParts[1]) {
+      // Dynamic SEO defaults
+      let title = "Flonexis | Industrial Instrumentation & Process Control Supplier";
+      let description = "Global B2B wholesale exporter of high-grade industrial instrumentation and process control equipment — pressure transmitters, valve positioners, dome valves, and soot blowers. Quote response within 30 minutes.";
+      let ogType = "website";
+      let ogImage = `${baseUri}/images/logo.png`;
+      let extraJsonLd = "";
+      let ssrBodyHtml = "";
+
+      if (pathParts.length === 0) {
+        // Homepage — inject semantic navigation, featured products & recent articles for crawlers
+        const [products, articles] = await Promise.all([
+          db.select({ id: productsTable.id, name: productsTable.name, brand: productsTable.brand, model: productsTable.model, category: productsTable.category, description: productsTable.description })
+            .from(productsTable)
+            .limit(20),
+          db.select({ slug: articlesTable.slug, title: articlesTable.title, summary: articlesTable.summary })
+            .from(articlesTable)
+            .where(eq(articlesTable.published, true))
+            .orderBy(desc(articlesTable.id))
+            .limit(10),
+        ]);
+
+        const prodLinks = products.map((p) => {
+          const href = `${langPrefix}/${encodeURIComponent(p.category.replace(/\s+/g, "-"))}/${encodeURIComponent(p.name.replace(/\s+/g, "-"))}`;
+          return `<li><a href="${escapeHtml(href)}">${escapeHtml(p.name)}</a> — ${escapeHtml(cleanPlainText(p.description, 120))}</li>`;
+        }).join("\n");
+
+        const artLinks = articles.map((a) => {
+          const href = `${langPrefix}/articles/${encodeURIComponent(a.slug)}`;
+          return `<li><a href="${escapeHtml(href)}">${escapeHtml(cleanHeading(a.title))}</a></li>`;
+        }).join("\n");
+
+        ssrBodyHtml = `<main>
+  <header>
+    <h1>Flonexis — Industrial Instrumentation &amp; Process Control Equipment Supplier</h1>
+    <p>${escapeHtml(description)}</p>
+    <nav>
+      <a href="${langPrefix}/products">Products</a>
+      <a href="${langPrefix}/brands">Brands</a>
+      <a href="${langPrefix}/industries">Industries</a>
+      <a href="${langPrefix}/articles">Technical Articles</a>
+      <a href="${langPrefix}/about">About Us</a>
+      <a href="${langPrefix}/contact">Contact</a>
+    </nav>
+  </header>
+  <section><h2>Featured Industrial Products &amp; Spare Parts</h2><ul>${prodLinks}</ul></section>
+  <section><h2>Technical Guides &amp; Troubleshooting Articles</h2><ul>${artLinks}</ul></section>
+</main>`;
+      } else if (pathParts[0] === "products" && !pathParts[1]) {
+        title = "Industrial Instrumentation & Spare Parts Catalog | Flonexis";
+        description = "Browse our wholesale catalog of Clyde Bergemann dome valve parts, Kinetrol pneumatic actuators, Siemens SIPART PS2 components, Fisher and SAMSON control valves.";
+        const products = await db
+          .select({ name: productsTable.name, brand: productsTable.brand, model: productsTable.model, category: productsTable.category, description: productsTable.description })
+          .from(productsTable);
+        const items = products.map((p) => {
+          const href = `${langPrefix}/${encodeURIComponent(p.category.replace(/\s+/g, "-"))}/${encodeURIComponent(p.name.replace(/\s+/g, "-"))}`;
+          return `<li><a href="${escapeHtml(href)}">${escapeHtml(p.name)}</a> (${escapeHtml(p.brand)} / ${escapeHtml(p.model)}) — ${escapeHtml(cleanPlainText(p.description, 140))}</li>`;
+        }).join("\n");
+        ssrBodyHtml = `<main><h1>Industrial Instrumentation &amp; Spare Parts Catalog</h1><p>${escapeHtml(description)}</p><ul>${items}</ul></main>`;
+      } else if (pathParts[0] === "products" && pathParts[1]) {
         const id = parseInt(pathParts[1], 10);
         if (!isNaN(id)) {
           // 301 redirect from old /products/:id to new /:category/:name URL
           const [prod] = await db.select().from(productsTable).where(eq(productsTable.id, id));
           if (prod) {
-            const catSlug = encodeURIComponent(prod.category.replace(/\s+/g, '-'));
-            const nameSlug = encodeURIComponent(prod.name.replace(/\s+/g, '-'));
-            const langPrefix = lang !== "en" ? `/${lang}` : "";
+            const catSlug = encodeURIComponent(prod.category.replace(/\s+/g, "-"));
+            const nameSlug = encodeURIComponent(prod.name.replace(/\s+/g, "-"));
             const newUrl = `${langPrefix}/${catSlug}/${nameSlug}`;
             res.redirect(301, newUrl);
             return;
-          } else {
-            resourceFound = false;
-            title = "Product Not Found | Flonexis";
-            description = "The product you are looking for does not exist or has been removed.";
           }
         }
+        resourceFound = false;
+        title = "Product Not Found | Flonexis";
+        description = "The product you are looking for does not exist or has been removed.";
+      } else if (pathParts[0] === "articles" && !pathParts[1]) {
+        title = "Technical Articles, Maintenance & Troubleshooting Guides | Flonexis";
+        description = "In-depth engineering guides on Clyde dome valves, Siemens SIPART PS2 positioners, Kinetrol actuators, Samson 3730, and Fisher 3610J maintenance and repair.";
+        const articles = await db
+          .select({ slug: articlesTable.slug, title: articlesTable.title, summary: articlesTable.summary, content: articlesTable.content })
+          .from(articlesTable)
+          .where(eq(articlesTable.published, true))
+          .orderBy(desc(articlesTable.id));
+        const items = articles.map((a) => {
+          const href = `${langPrefix}/articles/${encodeURIComponent(a.slug)}`;
+          const sum = cleanPlainText(a.summary || a.content, 160);
+          return `<li><a href="${escapeHtml(href)}">${escapeHtml(cleanHeading(a.title))}</a><p>${escapeHtml(sum)}</p></li>`;
+        }).join("\n");
+        ssrBodyHtml = `<main><h1>Technical Articles &amp; Engineering Guides</h1><p>${escapeHtml(description)}</p><ul>${items}</ul></main>`;
       } else if (pathParts[0] === "articles" && pathParts[1]) {
         const slug = pathParts[1];
         const [art] = await db.select().from(articlesTable).where(eq(articlesTable.slug, slug));
-        if (art) {
+        if (art && art.published) {
           resourceFound = true;
+          ogType = "article";
           let aTitle = art.title;
           let aSummary = art.summary || art.content;
+          let aContent = art.content;
           if (lang !== "en" && art.translations) {
             const t = typeof art.translations === "string" ? JSON.parse(art.translations) : art.translations;
             if (t && t[lang]) {
               aTitle = t[lang].title || aTitle;
               aSummary = t[lang].summary || t[lang].content || aSummary;
+              aContent = t[lang].content || aContent;
             }
           }
-          title = `${aTitle} | Flonexis`;
-          description = aSummary.slice(0, 160).replace(/<[^>]*>?/gm, '');
+          const cleanTitle = cleanHeading(aTitle);
+          title = `${cleanTitle} | Flonexis`;
+          description = cleanPlainText(aSummary, 160);
+          const articleUrl = `${baseUri}${langPrefix}/articles/${encodeURIComponent(art.slug)}`;
+          if (art.coverData) {
+            ogImage = `${baseUri}/api/articles/${art.id}/cover`;
+          }
+
+          extraJsonLd = `
+    <script type="application/ld+json">${safeJsonLd({
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: cleanTitle,
+      description,
+      image: ogImage,
+      datePublished: art.createdAt,
+      dateModified: art.updatedAt,
+      author: { "@type": "Organization", name: "Flonexis" },
+      publisher: {
+        "@type": "Organization",
+        name: "Flonexis",
+        logo: { "@type": "ImageObject", url: `${baseUri}/images/logo.png` },
+      },
+      mainEntityOfPage: { "@type": "WebPage", "@id": articleUrl },
+    })}</script>`;
+
+          ssrBodyHtml = `<main><article>
+  <h1>${escapeHtml(cleanTitle)}</h1>
+  ${renderMarkdownAsBasicHtml(aContent)}
+  <p><a href="${langPrefix}/articles">Back to Technical Articles</a> | <a href="${langPrefix}/products">Browse Products</a></p>
+</article></main>`;
         } else {
           resourceFound = false;
           title = "Article Not Found | Flonexis";
           description = "The article you are looking for does not exist or has been removed.";
         }
-      } else if (pathParts.length >= 2 && pathParts[0] !== "products" && pathParts[0] !== "articles" && pathParts[0] !== "brands" && pathParts[0] !== "industries" && pathParts[0] !== "about" && pathParts[0] !== "contact" && pathParts[0] !== "admin") {
-        // New /:category/:name URL pattern — SEO injection
+      } else if (pathParts.length === 1 && KNOWN_STATIC_ROUTES.has(pathParts[0])) {
+        const routeMeta: Record<string, { title: string; desc: string; h1: string }> = {
+          brands: {
+            title: "Industrial Automation & Instrumentation Brands | Flonexis",
+            desc: "Authorized wholesale sourcing for Siemens, SAMSON, Clyde Bergemann, Kinetrol, Fisher, Rosemount, and Yokogawa process control equipment.",
+            h1: "Industrial Instrumentation Brands We Supply",
+          },
+          industries: {
+            title: "Industries Served — Oil & Gas, Power, Chemical | Flonexis",
+            desc: "Process control instruments and severe-service valves for oil & gas, power generation, chemical processing, cement, and pharmaceutical plants.",
+            h1: "Industries Served",
+          },
+          about: {
+            title: "About Flonexis | Global Industrial Instrumentation Exporter",
+            desc: "Learn about Flonexis, a global B2B wholesale supplier of industrial instrumentation, valve positioners, dome valves, and spare parts.",
+            h1: "About Flonexis",
+          },
+          contact: {
+            title: "Contact Flonexis | Request a Quote Within 30 Minutes",
+            desc: "Contact our engineering sales team for fast pricing and global shipping on industrial instrumentation and process control spare parts.",
+            h1: "Contact Flonexis",
+          },
+          admin: {
+            title: "Admin | Flonexis",
+            desc: "Flonexis administration panel.",
+            h1: "Admin",
+          },
+        };
+        const meta = routeMeta[pathParts[0]];
+        if (meta) {
+          title = meta.title;
+          description = meta.desc;
+          ssrBodyHtml = `<main><h1>${escapeHtml(meta.h1)}</h1><p>${escapeHtml(meta.desc)}</p></main>`;
+        }
+      } else if (pathParts.length === 2 && !KNOWN_STATIC_ROUTES.has(pathParts[0])) {
+        // /:category/:name URL pattern — Product detail SEO + JSON-LD + SSR HTML
         const urlCategory = decodeURIComponent(pathParts[0]).toLowerCase();
         const urlName = decodeURIComponent(pathParts[1]).toLowerCase();
         const allProducts = await db.select().from(productsTable);
-        const prod = allProducts.find(r =>
-          r.category.toLowerCase().replace(/\s+/g, '-') === urlCategory &&
-          r.name.toLowerCase().replace(/\s+/g, '-') === urlName
+        const prod = allProducts.find(
+          (r) =>
+            r.category.toLowerCase().replace(/\s+/g, "-") === urlCategory &&
+            r.name.toLowerCase().replace(/\s+/g, "-") === urlName,
         );
         if (prod) {
           resourceFound = true;
+          ogType = "product";
           let pName = prod.name;
           let pDesc = prod.description;
+          let pSpecs: string[] = Array.isArray(prod.specs) ? prod.specs : [];
           if (lang !== "en" && prod.translations) {
             const t = typeof prod.translations === "string" ? JSON.parse(prod.translations) : prod.translations;
             if (t && t[lang]) {
               pName = t[lang].name || pName;
               pDesc = t[lang].description || pDesc;
+              if (Array.isArray(t[lang].specs)) pSpecs = t[lang].specs;
             }
           }
           title = `${pName} | Flonexis`;
-          description = pDesc.slice(0, 160).replace(/<[^>]*>?/gm, '');
+          description = cleanPlainText(pDesc, 160);
+          const prodUrl = `${baseUri}${langPrefix}/${encodeURIComponent(prod.category.replace(/\s+/g, "-"))}/${encodeURIComponent(prod.name.replace(/\s+/g, "-"))}`;
+          ogImage = `${baseUri}/api/products/${prod.id}/image`;
+
+          extraJsonLd = `
+    <script type="application/ld+json">${safeJsonLd({
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name: pName,
+      description,
+      image: ogImage,
+      sku: prod.model || String(prod.id),
+      mpn: prod.model || undefined,
+      category: prod.category,
+      brand: { "@type": "Brand", name: prod.brand || prod.category },
+      url: prodUrl,
+      offers: {
+        "@type": "Offer",
+        url: prodUrl,
+        availability: "https://schema.org/InStock",
+        priceCurrency: "USD",
+        seller: { "@type": "Organization", name: "Flonexis" },
+      },
+    })}</script>`;
+
+          const specsHtml = pSpecs.length > 0
+            ? `<h2>Specifications</h2><ul>${pSpecs.map((s) => `<li>${escapeHtml(String(s))}</li>`).join("")}</ul>`
+            : "";
+          ssrBodyHtml = `<main><article>
+  <h1>${escapeHtml(pName)}</h1>
+  <p>Brand: ${escapeHtml(prod.brand)} | Model: ${escapeHtml(prod.model)} | Category: ${escapeHtml(prod.category)}</p>
+  <p>${escapeHtml(pDesc)}</p>
+  ${specsHtml}
+  <p><a href="${langPrefix}/products">All Products</a> | <a href="${langPrefix}/contact">Request a Quote</a></p>
+</article></main>`;
         } else {
           resourceFound = false;
           title = "Product Not Found | Flonexis";
           description = "The product you are looking for does not exist or has been removed.";
         }
+      } else {
+        // Any other unknown path returns real HTTP 404 instead of Soft 404
+        resourceFound = false;
+        title = "Page Not Found | Flonexis";
+        description = "The page you are looking for does not exist.";
       }
 
-      // Inject Meta Tags & Canonical
-      const host = req.get('host') || 'flonexis.com';
-      const proto = req.protocol;
-      const baseUri = `${proto}://${host}`;
-      const pathNoLang = "/" + pathParts.join("/");
-      const langPrefix = lang !== "en" ? `/${lang}` : "";
-      const canonicalHref = `${baseUri}${langPrefix}${pathNoLang === '/' ? '' : pathNoLang}`;
+      const pathNoLang = pathParts.length === 0 ? "/" : "/" + pathParts.join("/");
+      const canonicalHref = `${baseUri}${langPrefix}${pathNoLang === "/" ? (langPrefix ? "" : "/") : pathNoLang}`;
 
-      modifiedHtml = modifiedHtml.replace(
-        /<title>.*?<\/title>/,
-        `<title>${title.replace(/"/g, '&quot;')}</title>`
-      );
+      const safeTitle = escapeHtml(title);
+      const safeDesc = escapeHtml(description);
+
+      modifiedHtml = modifiedHtml.replace(/<title>.*?<\/title>/, `<title>${safeTitle}</title>`);
       modifiedHtml = modifiedHtml.replace(
         /<meta name="description" content=".*?" \/>/,
-        `<meta name="description" content="${description.replace(/"/g, '&quot;')}" />`
+        `<meta name="description" content="${safeDesc}" />`,
+      );
+      modifiedHtml = modifiedHtml.replace(
+        /<meta property="og:type" content=".*?" \/>/,
+        `<meta property="og:type" content="${ogType}" />`,
       );
       modifiedHtml = modifiedHtml.replace(
         /<meta property="og:title" content=".*?" \/>/,
-        `<meta property="og:title" content="${title.replace(/"/g, '&quot;')}" />`
+        `<meta property="og:title" content="${safeTitle}" />`,
       );
       modifiedHtml = modifiedHtml.replace(
         /<meta property="og:description" content=".*?" \/>/,
-        `<meta property="og:description" content="${description.replace(/"/g, '&quot;')}" />`
+        `<meta property="og:description" content="${safeDesc}" />`,
       );
       modifiedHtml = modifiedHtml.replace(
-        /<link rel="canonical" href=".*?" \/>/,
-        `<link rel="canonical" href="${canonicalHref}" />`
+        /<meta property="og:image" content=".*?" \/>/,
+        `<meta property="og:image" content="${escapeHtml(ogImage)}" />`,
+      );
+      modifiedHtml = modifiedHtml.replace(
+        /<meta name="twitter:title" content=".*?" \/>/,
+        `<meta name="twitter:title" content="${safeTitle}" />`,
+      );
+      modifiedHtml = modifiedHtml.replace(
+        /<meta name="twitter:description" content=".*?" \/>/,
+        `<meta name="twitter:description" content="${safeDesc}" />`,
+      );
+      modifiedHtml = modifiedHtml.replace(
+        /<meta name="twitter:image" content=".*?" \/>/,
+        `<meta name="twitter:image" content="${escapeHtml(ogImage)}" />`,
       );
 
-      // Inject Hreflang & Schema.org (only for pages that exist)
-      if (resourceFound !== false) {
-        let seoHeadTags = `
-    <link rel="alternate" hreflang="en" href="${baseUri}${pathNoLang}" />
-    <link rel="alternate" hreflang="id" href="${baseUri}/id${pathNoLang}" />
-    <link rel="alternate" hreflang="vi" href="${baseUri}/vi${pathNoLang}" />
-    <link rel="alternate" hreflang="ar" href="${baseUri}/ar${pathNoLang}" />
-    <link rel="alternate" hreflang="x-default" href="${baseUri}${pathNoLang}" />`;
+      if (resourceFound === false || pathParts[0] === "admin") {
+        modifiedHtml = modifiedHtml.replace(
+          /<meta name="robots" content=".*?" \/>/,
+          `<meta name="robots" content="noindex, nofollow" />`,
+        );
+        modifiedHtml = modifiedHtml.replace(/<link rel="canonical" href=".*?" \/>\r?\n?/, "");
+      } else {
+        modifiedHtml = modifiedHtml.replace(
+          /<link rel="canonical" href=".*?" \/>/,
+          `<link rel="canonical" href="${escapeHtml(canonicalHref)}" />`,
+        );
 
-        modifiedHtml = modifiedHtml.replace("</title>", `</title>${seoHeadTags}`);
+        // Inject Hreflang ONLY for languages enabled in settings
+        let enabledLangs = ["en"];
+        try {
+          const [langRow] = await db.select().from(settingsTable).where(eq(settingsTable.key, "enabled_languages"));
+          if (langRow?.value) {
+            enabledLangs = langRow.value.split(",").map((s) => s.trim()).filter(Boolean);
+            if (!enabledLangs.includes("en")) enabledLangs.unshift("en");
+          }
+        } catch {
+          /* use default */
+        }
+
+        if (enabledLangs.length > 1) {
+          const hreflangTags = enabledLangs
+            .map((l) => {
+              const lPrefix = l === "en" ? "" : `/${l}`;
+              const href = `${baseUri}${lPrefix}${pathNoLang === "/" ? (lPrefix ? "" : "/") : pathNoLang}`;
+              return `    <link rel="alternate" hreflang="${l}" href="${escapeHtml(href)}" />`;
+            })
+            .concat([
+              `    <link rel="alternate" hreflang="x-default" href="${escapeHtml(`${baseUri}${pathNoLang}`)}" />`,
+            ])
+            .join("\n");
+          modifiedHtml = modifiedHtml.replace("</title>", `</title>\n${hreflangTags}`);
+        }
+      }
+
+      if (extraJsonLd) {
+        modifiedHtml = modifiedHtml.replace("</head>", `${extraJsonLd}\n  </head>`);
+      }
+
+      if (ssrBodyHtml) {
+        modifiedHtml = modifiedHtml.replace(
+          '<div id="root"></div>',
+          `<div id="root">${ssrBodyHtml}</div>`,
+        );
       }
 
       // Inject custom favicon if set in settings
@@ -231,18 +522,20 @@ if (fs.existsSync(STATIC_DIR)) {
         const rows = await db.select().from(settingsTable).where(eq(settingsTable.key, "favicon_url"));
         if (rows.length > 0 && rows[0].value) {
           const favUrl = rows[0].value;
-          const favType = favUrl.endsWith(".ico") ? "image/x-icon"
-            : favUrl.endsWith(".svg") ? "image/svg+xml"
+          const favType = favUrl.endsWith(".ico")
+            ? "image/x-icon"
+            : favUrl.endsWith(".svg")
+              ? "image/svg+xml"
               : "image/png";
           modifiedHtml = modifiedHtml.replace(
             /<link rel="icon"[^>]*>/,
-            `<link rel="icon" type="${favType}" href="${favUrl}" />`
+            `<link rel="icon" type="${favType}" href="${favUrl}" />`,
           );
         }
-      } catch (favErr) { logger.warn({ err: favErr }, "Favicon injection failed, using default"); }
+      } catch (favErr) {
+        logger.warn({ err: favErr }, "Favicon injection failed, using default");
+      }
 
-      // Return 404 status for deleted/missing products and articles
-      // The SPA still renders so users see a friendly "not found" UI
       const statusCode = resourceFound === false ? 404 : 200;
       res.status(statusCode).send(modifiedHtml);
     } catch (err) {

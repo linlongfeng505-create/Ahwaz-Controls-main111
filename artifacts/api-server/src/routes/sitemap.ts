@@ -77,9 +77,10 @@ router.get("/sitemap.xml", async (req, res) => {
     // 静态页 (all languages)
     for (const page of staticPages) {
       for (const lang of langs) {
+        const locPath = lang && page.loc === "/" ? lang : `${lang}${page.loc}`;
         urls.push(`
   <url>
-    <loc>${base}${lang}${page.loc}</loc>
+    <loc>${escapeXml(`${base}${locPath}`)}</loc>
     <changefreq>${page.changefreq}</changefreq>
     <priority>${lang === "" ? page.priority : "0.5"}</priority>
   </url>`);
@@ -93,7 +94,7 @@ router.get("/sitemap.xml", async (req, res) => {
       for (const lang of langs) {
         urls.push(`
   <url>
-    <loc>${base}${lang}/${catSlug}/${nameSlug}</loc>
+    <loc>${escapeXml(`${base}${lang}/${catSlug}/${nameSlug}`)}</loc>
     <lastmod>${toW3CDate(p.updatedAt)}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>${lang === "" ? "0.8" : "0.5"}</priority>
@@ -106,7 +107,7 @@ router.get("/sitemap.xml", async (req, res) => {
       for (const lang of langs) {
         urls.push(`
   <url>
-    <loc>${base}${lang}/articles/${escapeXml(a.slug)}</loc>
+    <loc>${escapeXml(`${base}${lang}/articles/${a.slug}`)}</loc>
     <lastmod>${toW3CDate(a.updatedAt)}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>${lang === "" ? "0.7" : "0.5"}</priority>
@@ -131,7 +132,8 @@ ${urls.join("\n")}
 /**
  * GET /robots.txt
  * 告诉搜索引擎：
- *  - 禁止抓取 /admin、/api（隐私+节省爬取配额）
+ *  - 允许抓取公开页面与只读内容 API（/api/products、/api/articles、/api/settings）以便渲染 SPA
+ *  - 禁止抓取 /admin 和敏感写接口
  *  - 声明 sitemap 地址
  */
 router.get("/robots.txt", (req, res) => {
@@ -139,8 +141,15 @@ router.get("/robots.txt", (req, res) => {
   const content = [
     "User-agent: *",
     "Allow: /",
+    "Allow: /api/products",
+    "Allow: /api/articles",
+    "Allow: /api/settings",
     "Disallow: /admin",
-    "Disallow: /api/",
+    "Disallow: /admin/",
+    "Disallow: /api/admin/",
+    "Disallow: /api/auth/",
+    "Disallow: /api/submissions",
+    "Disallow: /api/visit",
     "",
     `Sitemap: ${base}/sitemap.xml`,
   ].join("\n");

@@ -49,6 +49,11 @@ router.get("/settings", async (req, res) => {
     for (const row of rows) {
       result[row.key] = row.value;
     }
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    const isAdmin = Boolean(adminPassword && req.headers["x-admin-password"] === adminPassword);
+    if (!isAdmin) {
+      delete result.wecom_webhook;
+    }
     res.json(result);
   } catch (err) {
     req.log.error(err);

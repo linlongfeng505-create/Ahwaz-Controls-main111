@@ -5,7 +5,6 @@ import storageRouter from "./storage";
 import settingsRouter from "./settings";
 import submissionsRouter from "./submissions";
 import articlesRouter from "./articles";
-import sitemapRouter from "./sitemap";
 import visitRouter from "./visit";
 import authRouter from "./auth";
 
@@ -18,7 +17,6 @@ router.use(storageRouter);
 router.use(settingsRouter);
 router.use(submissionsRouter);
 router.use(articlesRouter);
-router.use(sitemapRouter);
 router.use(visitRouter);
 
 export default router;
