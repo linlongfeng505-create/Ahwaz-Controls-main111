@@ -167,10 +167,29 @@ if (fs.existsSync(STATIC_DIR)) {
       // Track whether a page/resource was found (false = return HTTP 404 + noindex)
       let resourceFound: boolean | null = null;
 
-      // Detect language prefix
+      // Read enabled languages from settings (default: ["en"])
+      let enabledLangs = ["en"];
+      try {
+        const [langRow] = await db.select().from(settingsTable).where(eq(settingsTable.key, "enabled_languages"));
+        if (langRow?.value) {
+          enabledLangs = langRow.value.split(",").map((s) => s.trim()).filter(Boolean);
+          if (!enabledLangs.includes("en")) enabledLangs.unshift("en");
+        }
+      } catch {
+        /* use default */
+      }
+
+      // Detect language prefix; 301 redirect disabled languages back to English canonical URL
       if (["id", "vi", "ar"].includes(pathParts[0])) {
         lang = pathParts[0];
         pathParts.shift();
+        if (!enabledLangs.includes(lang)) {
+          const targetPath = pathParts.length === 0 ? "/" : "/" + pathParts.join("/");
+          const queryIdx = req.originalUrl.indexOf("?");
+          const queryStr = queryIdx >= 0 ? req.originalUrl.slice(queryIdx) : "";
+          res.redirect(301, `${targetPath}${queryStr}`);
+          return;
+        }
       }
 
       if (lang === "ar") {
@@ -484,17 +503,6 @@ if (fs.existsSync(STATIC_DIR)) {
         );
 
         // Inject Hreflang ONLY for languages enabled in settings
-        let enabledLangs = ["en"];
-        try {
-          const [langRow] = await db.select().from(settingsTable).where(eq(settingsTable.key, "enabled_languages"));
-          if (langRow?.value) {
-            enabledLangs = langRow.value.split(",").map((s) => s.trim()).filter(Boolean);
-            if (!enabledLangs.includes("en")) enabledLangs.unshift("en");
-          }
-        } catch {
-          /* use default */
-        }
-
         if (enabledLangs.length > 1) {
           const hreflangTags = enabledLangs
             .map((l) => {
