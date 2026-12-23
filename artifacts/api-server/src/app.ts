@@ -11,8 +11,12 @@ import { initDb, db, productsTable, articlesTable, settingsTable } from "@worksp
 import { eq, desc } from "drizzle-orm";
 import { notifyGoogleCrawler, getWecomWebhookUrl } from "./lib/notify-visit";
 
-// Regex for Google bots
+// Regex for Google bots (used for WeCom notification)
 const GOOGLE_BOT_REGEX = /Googlebot|Google-Extended|GoogleOther|Storebot-Google|Google-InspectionTool/i;
+
+// Regex for search engine, social, and AI crawlers (dynamic rendering — serves semantic SSR HTML
+// with the exact same content React renders, avoiding any flash of unstyled text for human visitors)
+const CRAWLER_BOT_REGEX = /Googlebot|Google-Extended|GoogleOther|Storebot-Google|Google-InspectionTool|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Sogou|Exabot|facebot|facebookexternalhit|ia_archiver|Applebot|Twitterbot|LinkedInBot|WhatsApp|TelegramBot|Slackbot|Discordbot|Pinterest|SemrushBot|AhrefsBot|MJ12bot|GPTBot|ClaudeBot|PerplexityBot/i;
 
 const KNOWN_STATIC_ROUTES = new Set([
   "products",
@@ -510,7 +514,9 @@ if (fs.existsSync(STATIC_DIR)) {
         modifiedHtml = modifiedHtml.replace("</head>", `${extraJsonLd}\n  </head>`);
       }
 
-      if (ssrBodyHtml) {
+      const isCrawler = CRAWLER_BOT_REGEX.test(ua);
+
+      if (ssrBodyHtml && isCrawler) {
         modifiedHtml = modifiedHtml.replace(
           '<div id="root"></div>',
           `<div id="root">${ssrBodyHtml}</div>`,
