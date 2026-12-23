@@ -410,22 +410,13 @@ if (fs.existsSync(STATIC_DIR)) {
           extraJsonLd = `
     <script type="application/ld+json">${safeJsonLd({
       "@context": "https://schema.org",
-      "@type": "Product",
-      name: pName,
-      description,
-      image: ogImage,
-      sku: prod.model || String(prod.id),
-      mpn: prod.model || undefined,
-      category: prod.category,
-      brand: { "@type": "Brand", name: prod.brand || prod.category },
-      url: prodUrl,
-      offers: {
-        "@type": "Offer",
-        url: prodUrl,
-        availability: "https://schema.org/InStock",
-        priceCurrency: "USD",
-        seller: { "@type": "Organization", name: "Flonexis" },
-      },
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: `${baseUri}/` },
+        { "@type": "ListItem", position: 2, name: "Products", item: `${baseUri}/products` },
+        { "@type": "ListItem", position: 3, name: prod.category, item: `${baseUri}/products?category=${encodeURIComponent(prod.category)}` },
+        { "@type": "ListItem", position: 4, name: pName, item: prodUrl },
+      ],
     })}</script>`;
 
           const specsHtml = pSpecs.length > 0

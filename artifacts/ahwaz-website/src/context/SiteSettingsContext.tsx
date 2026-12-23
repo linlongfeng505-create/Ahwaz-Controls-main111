@@ -47,14 +47,16 @@ export function SiteSettingsProvider({ children }: { children: React.ReactNode }
 
   const settings = data || DEFAULTS;
 
-  // Dynamically update <title>, <meta description>, and Open Graph tags
+  // Dynamically update default <title> & meta tags ONLY on homepage so detail pages keep their server/page SEO tags
   useEffect(() => {
+    if (typeof window !== "undefined" && window.location.pathname !== "/") return;
+
     const name = settings.company_name || "Flonexis";
     const desc = settings.site_description;
     const ogImg = settings.og_image;
 
     // Title
-    document.title = `${name} | Industrial Instrumentation Supplier`;
+    document.title = `${name} | Industrial Instrumentation & Process Control Supplier`;
 
     // Helper: upsert a <meta> tag by name or property
     function setMeta(attr: "name" | "property", key: string, content: string) {
@@ -73,10 +75,10 @@ export function SiteSettingsProvider({ children }: { children: React.ReactNode }
       setMeta("name", "twitter:description", desc);
     }
 
-    setMeta("property", "og:title", name);
+    setMeta("property", "og:title", `${name} | Industrial Instrumentation & Process Control Supplier`);
     setMeta("property", "og:type", "website");
     setMeta("name", "twitter:card", "summary_large_image");
-    setMeta("name", "twitter:title", name);
+    setMeta("name", "twitter:title", `${name} | Industrial Instrumentation & Process Control Supplier`);
 
     if (ogImg) {
       setMeta("property", "og:image", ogImg);
