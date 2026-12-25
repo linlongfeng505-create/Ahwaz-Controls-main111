@@ -573,11 +573,35 @@ if (fs.existsSync(STATIC_DIR)) {
               }).join("")}</ul></section>`
             : "";
 
+          const datasheetRules: Array<[RegExp, string]> = [
+            [/M7993/i, "/datasheets/Flonexis-Clyde-Bergemann-M7993-Dome-Valve-Seal-Kit-Datasheet.pdf"],
+            [/P17460C/i, "/datasheets/Flonexis-Clyde-Bergemann-P17460C-01-DN200-Insert-Seal-Datasheet.pdf"],
+            [/P19080C/i, "/datasheets/Flonexis-Clyde-Bergemann-P19080C-00-DN50-Insert-Seal-Datasheet.pdf"],
+            [/P29615D/i, "/datasheets/Flonexis-Clyde-Bergemann-P29615D-00-Spigot-Ring-Datasheet.pdf"],
+            [/A2033/i, "/datasheets/Flonexis-Clyde-Bergemann-A2033-Pneumatic-Limit-Switch-Datasheet.pdf"],
+            [/A3985/i, "/datasheets/Flonexis-Clyde-Bergemann-A3985-Pressure-Switch-Datasheet.pdf"],
+            [/A2958|A2969|DXF-15|DXF-25/i, "/datasheets/Flonexis-Clyde-Bergemann-A2958-A2969-DXF-15-DXF-25-Datasheet.pdf"],
+            [/SP046|SP12/i, "/datasheets/Flonexis-Kinetrol-SP046-Model-12-Seal-Kit-Datasheet.pdf"],
+            [/SP054/i, "/datasheets/Flonexis-Kinetrol-SP054-Model-03-Seal-Kit-Datasheet.pdf"],
+            [/SP042/i, "/datasheets/Flonexis-Kinetrol-SP042-Model-05-Seal-Kit-Datasheet.pdf"],
+            [/SP043/i, "/datasheets/Flonexis-Kinetrol-SP043-Model-07-Seal-Kit-Datasheet.pdf"],
+            [/SP045/i, "/datasheets/Flonexis-Kinetrol-SP045-Model-09-Seal-Kit-Datasheet.pdf"],
+            [/SP047/i, "/datasheets/Flonexis-Kinetrol-SP047-Model-14-Seal-Kit-Datasheet.pdf"],
+            [/030-100|034-100/i, "/datasheets/Flonexis-Kinetrol-030-100-034-100-Actuator-Datasheet.pdf"],
+            [/124-100/i, "/datasheets/Flonexis-Kinetrol-124-100-Actuator-Datasheet.pdf"],
+          ];
+          const prodHay = `${pName} ${prod.model || ""}`;
+          const matchedPdf = datasheetRules.find(([re]) => re.test(prodHay))?.[1] || null;
+          const datasheetHtml = matchedPdf
+            ? `<p><a href="${escapeHtml(matchedPdf)}">Download 2-Page Reference Datasheet (PDF)</a></p>`
+            : "";
+
           ssrBodyHtml = `<main><article>
   <h1>${escapeHtml(pName)}</h1>
   ${imagesHtml}
   ${metaParts.length > 0 ? `<p>${metaParts.join(" | ")}</p>` : ""}
   <p>${escapeHtml(pDesc)}</p>
+  ${datasheetHtml}
   ${specsHtml}
   ${relatedProdsHtml}
   ${relatedArtsHtml}

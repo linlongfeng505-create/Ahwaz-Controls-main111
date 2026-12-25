@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Package, Tag, Layers, FileText, CheckCircle, Mail, MessageCircle, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, Package, Tag, Layers, FileText, CheckCircle, Mail, MessageCircle, ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { useSiteSettings } from "@/context/SiteSettingsContext";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -24,6 +24,32 @@ interface Product {
   recommendedProducts?: Product[];
   createdAt: string;
   updatedAt: string;
+}
+
+const DATASHEET_RULES: Array<[RegExp, string]> = [
+  [/M7993/i, "/datasheets/Flonexis-Clyde-Bergemann-M7993-Dome-Valve-Seal-Kit-Datasheet.pdf"],
+  [/P17460C/i, "/datasheets/Flonexis-Clyde-Bergemann-P17460C-01-DN200-Insert-Seal-Datasheet.pdf"],
+  [/P19080C/i, "/datasheets/Flonexis-Clyde-Bergemann-P19080C-00-DN50-Insert-Seal-Datasheet.pdf"],
+  [/P29615D/i, "/datasheets/Flonexis-Clyde-Bergemann-P29615D-00-Spigot-Ring-Datasheet.pdf"],
+  [/A2033/i, "/datasheets/Flonexis-Clyde-Bergemann-A2033-Pneumatic-Limit-Switch-Datasheet.pdf"],
+  [/A3985/i, "/datasheets/Flonexis-Clyde-Bergemann-A3985-Pressure-Switch-Datasheet.pdf"],
+  [/A2958|A2969|DXF-15|DXF-25/i, "/datasheets/Flonexis-Clyde-Bergemann-A2958-A2969-DXF-15-DXF-25-Datasheet.pdf"],
+  [/SP046|SP12/i, "/datasheets/Flonexis-Kinetrol-SP046-Model-12-Seal-Kit-Datasheet.pdf"],
+  [/SP054/i, "/datasheets/Flonexis-Kinetrol-SP054-Model-03-Seal-Kit-Datasheet.pdf"],
+  [/SP042/i, "/datasheets/Flonexis-Kinetrol-SP042-Model-05-Seal-Kit-Datasheet.pdf"],
+  [/SP043/i, "/datasheets/Flonexis-Kinetrol-SP043-Model-07-Seal-Kit-Datasheet.pdf"],
+  [/SP045/i, "/datasheets/Flonexis-Kinetrol-SP045-Model-09-Seal-Kit-Datasheet.pdf"],
+  [/SP047/i, "/datasheets/Flonexis-Kinetrol-SP047-Model-14-Seal-Kit-Datasheet.pdf"],
+  [/030-100|034-100/i, "/datasheets/Flonexis-Kinetrol-030-100-034-100-Actuator-Datasheet.pdf"],
+  [/124-100/i, "/datasheets/Flonexis-Kinetrol-124-100-Actuator-Datasheet.pdf"],
+];
+
+function getDatasheetUrl(name?: string, model?: string): string | null {
+  const hay = `${name || ""} ${model || ""}`;
+  for (const [re, url] of DATASHEET_RULES) {
+    if (re.test(hay)) return url;
+  }
+  return null;
 }
 
 async function fetchProduct(id?: string, category?: string, name?: string): Promise<Product> {
@@ -306,23 +332,34 @@ export default function ProductDetail() {
 
             <div className="border-t border-border pt-6 space-y-3">
               <p className="text-sm text-muted-foreground font-mono">Request a quote for this product</p>
-              <div className="flex flex-col sm:flex-row gap-3">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-3">
                 <a
-                  href={`mailto:${s.email}`}
-                  className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-6 py-3 rounded-sm font-semibold hover:bg-primary/90 transition-colors"
+                  href={`mailto:${s.email}?subject=${encodeURIComponent(`RFQ: ${product.name}`)}`}
+                  className="inline-flex items-center justify-center gap-2 bg-primary text-primary-foreground px-6 py-3 rounded-sm font-semibold hover:bg-primary/90 transition-colors"
                 >
                   <Mail className="w-4 h-4" />
                   Email Us
                 </a>
                 <a
-                  href={`https://wa.me/${s.whatsapp}`}
+                  href={`https://wa.me/${(s.whatsapp || s.phone || "8613400655796").replace(/\D/g, "")}?text=${encodeURIComponent(`Hi Flonexis, please quote: ${product.name}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 bg-accent text-accent-foreground px-6 py-3 rounded-sm font-semibold hover:bg-accent/90 transition-colors"
+                  className="inline-flex items-center justify-center gap-2 bg-accent text-accent-foreground px-6 py-3 rounded-sm font-semibold hover:bg-accent/90 transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" />
                   WhatsApp
                 </a>
+                {getDatasheetUrl(product.name, product.model) && (
+                  <a
+                    href={getDatasheetUrl(product.name, product.model)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 border-2 border-primary text-primary px-5 py-3 rounded-sm font-semibold hover:bg-primary/5 transition-colors"
+                  >
+                    <Download className="w-4 h-4" />
+                    Datasheet (PDF)
+                  </a>
+                )}
               </div>
             </div>
 
