@@ -66,6 +66,10 @@ export default function About() {
             </motion.div>
           </div>
         </div>
+
+        <div className="mt-14 p-6 bg-secondary/40 border border-border rounded-sm text-sm text-muted-foreground leading-relaxed">
+          <strong className="text-foreground">Independent Supplier Disclaimer:</strong> Flonexis is an independent B2B wholesale supplier and exporter of industrial instrumentation, pneumatic actuators, valve positioners, and spare parts. Flonexis is <strong>not</strong> an authorized distributor, official dealer, or affiliated representative of Siemens, Clyde Bergemann, Kinetrol, Bray, Fisher, Emerson, SAMSON, or any other brand mentioned on this site. All trademarks, trade names, and part numbers belong to their respective owners and are used solely for product identification and cross-reference purposes.
+        </div>
       </div>
     </Layout>
   );

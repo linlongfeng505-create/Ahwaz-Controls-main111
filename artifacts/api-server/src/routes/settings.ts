@@ -10,7 +10,7 @@ const router = Router();
 
 const DEFAULT_SETTINGS: Record<string, string> = {
   company_name: "Flonexis",
-  company_subtitle: "EHUADE Automation",
+  company_subtitle: "Industrial Instrumentation",
   email: "sales@flonexis.com",
   phone: "+86 131 9339 8860",
   whatsapp: "8613193398860", // only digits for WhatsApp API link

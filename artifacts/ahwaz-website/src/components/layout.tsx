@@ -278,7 +278,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="pt-8 border-t border-primary-foreground/10 text-xs text-primary-foreground/50 flex flex-col md:flex-row justify-between items-center">
+          <div className="mb-6 p-4 rounded-sm bg-primary-foreground/5 border border-primary-foreground/10 text-xs text-primary-foreground/60 leading-relaxed">
+            <strong className="text-primary-foreground/80">Independent Supplier Notice:</strong> Flonexis is an independent B2B wholesale supplier and exporter of industrial instrumentation and process control spare parts. We are <strong>not</strong> an authorized distributor, dealer, or representative of any manufacturer listed on this website. All brand names, model numbers, and trademarks are the property of their respective owners and are used strictly for identification and compatibility reference purposes.
+          </div>
+
+          <div className="pt-6 border-t border-primary-foreground/10 text-xs text-primary-foreground/50 flex flex-col md:flex-row justify-between items-center">
             <p>&copy; {new Date().getFullYear()} {s.copyright}</p>
             <p className="mt-2 md:mt-0">{t("footer.warranty")}</p>
           </div>
@@ -287,7 +291,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Floating WhatsApp Button */}
       <a
-        href={`https://wa.me/${s.whatsapp}`}
+        href={`https://wa.me/${(s.whatsapp || s.phone || "8613400655796").replace(/\D/g, "")}`}
         target="_blank"
         rel="noopener noreferrer"
         className="fixed bottom-6 right-6 z-50 bg-[#25D366] text-white p-4 rounded-full shadow-lg hover:bg-[#1ebd5a] hover:scale-110 transition-all duration-300 flex items-center justify-center group"

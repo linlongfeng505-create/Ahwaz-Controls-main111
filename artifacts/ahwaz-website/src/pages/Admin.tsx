@@ -895,7 +895,7 @@ export default function Admin() {
                         {(
                           [
                             { key: "company_name", label: "Company Name", placeholder: "Flonexis" },
-                            { key: "company_subtitle", label: "Company Subtitle", placeholder: "EHUADE Automation" },
+                            { key: "company_subtitle", label: "Company Subtitle", placeholder: "Industrial Instrumentation" },
                             { key: "email", label: "Email Address", placeholder: "sales@example.com" },
                             { key: "phone", label: "Phone Number", placeholder: "+86 131 9339 8860" },
                             { key: "whatsapp", label: "WhatsApp Number", placeholder: "8613193398860 (digits only, no +)" },

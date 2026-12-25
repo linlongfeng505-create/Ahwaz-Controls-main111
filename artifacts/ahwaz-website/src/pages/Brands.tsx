@@ -55,6 +55,10 @@ export default function Brands() {
             ))}
           </div>
         )}
+
+        <div className="mt-12 p-5 bg-secondary/40 border border-border rounded-sm text-xs text-muted-foreground leading-relaxed">
+          <strong className="text-foreground">Independent Supplier Notice:</strong> Flonexis is an independent B2B wholesale supplier and exporter, <strong>not</strong> an authorized distributor or official representative of any manufacturer listed above. All brand names, logos, and part numbers are trademarks of their respective owners and are referenced strictly for identification and compatibility purposes.
+        </div>
       </div>
     </Layout>
   );

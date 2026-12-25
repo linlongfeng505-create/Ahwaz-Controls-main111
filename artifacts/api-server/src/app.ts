@@ -421,7 +421,7 @@ if (fs.existsSync(STATIC_DIR)) {
         const routeMeta: Record<string, { title: string; desc: string; h1: string }> = {
           brands: {
             title: "Industrial Automation & Instrumentation Brands | Flonexis",
-            desc: "Authorized wholesale sourcing for Siemens, SAMSON, Clyde Bergemann, Kinetrol, Fisher, Rosemount, and Yokogawa process control equipment.",
+            desc: "Independent wholesale sourcing for Siemens, SAMSON, Clyde Bergemann, Kinetrol, Bray, Fisher, and Rosemount process control equipment.",
             h1: "Industrial Instrumentation Brands We Supply",
           },
           industries: {
