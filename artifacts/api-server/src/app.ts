@@ -7,8 +7,8 @@ import { fileURLToPath } from "url";
 import router from "./routes";
 import sitemapRouter from "./routes/sitemap";
 import { logger } from "./lib/logger";
-import { initDb, db, productsTable, articlesTable, settingsTable } from "@workspace/db";
-import { eq, desc } from "drizzle-orm";
+import { initDb, db, productsTable, productImagesTable, articlesTable, settingsTable } from "@workspace/db";
+import { eq, asc, desc } from "drizzle-orm";
 import { notifyGoogleCrawler, getWecomWebhookUrl } from "./lib/notify-visit";
 
 // Regex for Google bots (used for WeCom notification)
@@ -405,7 +405,24 @@ if (fs.existsSync(STATIC_DIR)) {
           title = `${pName} | Flonexis`;
           description = cleanPlainText(pDesc, 160);
           const prodUrl = `${baseUri}${langPrefix}/${encodeURIComponent(prod.category.replace(/\s+/g, "-"))}/${encodeURIComponent(prod.name.replace(/\s+/g, "-"))}`;
-          ogImage = `${baseUri}/api/products/${prod.id}/image`;
+
+          // Fetch real gallery image URLs (legacy /api/products/:id/image returns 404 when image lives in product_images)
+          const galleryImages = await db
+            .select({ id: productImagesTable.id })
+            .from(productImagesTable)
+            .where(eq(productImagesTable.productId, prod.id))
+            .orderBy(asc(productImagesTable.sortOrder), asc(productImagesTable.createdAt));
+
+          const prodImageUrls = galleryImages.map((img) => `${baseUri}/api/products/${prod.id}/images/${img.id}`);
+          const hasLegacyImg = prod.imageData && (
+            typeof prod.imageData === "string" ? (prod.imageData as string).length > 0 : prod.imageData.byteLength > 0
+          );
+          if (prodImageUrls.length === 0 && hasLegacyImg) {
+            prodImageUrls.push(`${baseUri}/api/products/${prod.id}/image`);
+          }
+          if (prodImageUrls.length > 0) {
+            ogImage = prodImageUrls[0];
+          }
 
           extraJsonLd = `
     <script type="application/ld+json">${safeJsonLd({
@@ -419,12 +436,20 @@ if (fs.existsSync(STATIC_DIR)) {
       ],
     })}</script>`;
 
+          const metaParts: string[] = [];
+          if (prod.brand) metaParts.push(`Brand: ${escapeHtml(prod.brand)}`);
+          if (prod.model) metaParts.push(`Model: ${escapeHtml(prod.model)}`);
+          if (prod.category) metaParts.push(`Category: ${escapeHtml(prod.category)}`);
+          const imagesHtml = prodImageUrls
+            .map((u, idx) => `<img src="${escapeHtml(u)}" alt="${escapeHtml(idx === 0 ? pName : `${pName} - image ${idx + 1}`)}" />`)
+            .join("\n  ");
           const specsHtml = pSpecs.length > 0
             ? `<h2>Specifications</h2><ul>${pSpecs.map((s) => `<li>${escapeHtml(String(s))}</li>`).join("")}</ul>`
             : "";
           ssrBodyHtml = `<main><article>
   <h1>${escapeHtml(pName)}</h1>
-  <p>Brand: ${escapeHtml(prod.brand)} | Model: ${escapeHtml(prod.model)} | Category: ${escapeHtml(prod.category)}</p>
+  ${imagesHtml}
+  ${metaParts.length > 0 ? `<p>${metaParts.join(" | ")}</p>` : ""}
   <p>${escapeHtml(pDesc)}</p>
   ${specsHtml}
   <p><a href="${langPrefix}/products">All Products</a> | <a href="${langPrefix}/contact">Request a Quote</a></p>
