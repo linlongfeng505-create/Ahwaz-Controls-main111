@@ -1,4 +1,7 @@
 import { Router } from "express";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import { db } from "@workspace/db";
 import { productsTable, articlesTable, settingsTable } from "@workspace/db";
 import { eq, asc } from "drizzle-orm";
@@ -114,6 +117,25 @@ router.get("/sitemap.xml", async (req, res) => {
   </url>`);
       }
     }
+
+    // 公开 Datasheet PDF 文件 (/datasheets/*.pdf)
+    try {
+      const _dir = typeof __dirname !== "undefined" ? __dirname : path.dirname(fileURLToPath(import.meta.url));
+      const pdfDir = path.resolve(_dir, "../../ahwaz-website/dist/public/datasheets");
+      if (fs.existsSync(pdfDir)) {
+        const files = fs.readdirSync(pdfDir).filter((f) => f.toLowerCase().endsWith(".pdf")).sort();
+        for (const f of files) {
+          const stat = fs.statSync(path.join(pdfDir, f));
+          urls.push(`
+  <url>
+    <loc>${escapeXml(`${base}/datasheets/${encodeURIComponent(f)}`)}</loc>
+    <lastmod>${stat.mtime.toISOString().slice(0, 10)}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>`);
+        }
+      }
+    } catch { /* ignore pdf scan errors */ }
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
