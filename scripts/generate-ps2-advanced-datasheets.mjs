@@ -55,7 +55,7 @@ const ENC_MAP = {
 const Z_MAP = {
   "": { label: "Standard Factory Build", note: "Standard -30°C to +80°C ambient rating" },
   "M40": { label: "Extended Low-Temperature (-40°C to +80°C)", note: "Cold-climate hardware for arctic / outdoor refineries" },
-  "A40": { label: "Functional Safety SIL 2 Capable", note: "Suitable for IEC 61508 / IEC 61511 safety loops" },
+  "A40": { label: "Stainless Steel Sound Absorber", note: "Corrosion-resistant 316L exhaust muffler for harsh environments" },
 };
 
 const ITEMS = CONFIGS.map((c) => {
