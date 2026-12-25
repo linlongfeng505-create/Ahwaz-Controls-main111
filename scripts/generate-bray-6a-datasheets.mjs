@@ -5,63 +5,77 @@ import os from "os";
 
 const CHROME_PATH = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 const OUT_DIR = path.resolve("artifacts/ahwaz-website/public/datasheets");
+const PACK_PATH = path.resolve("scripts/scribd-upload-pack.md");
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
-const MODELS = [
-  {
-    brayCode: "6A-6DR5010-0NG00-0AA0",
-    siemensCode: "6DR5010-0NG00-0AA0",
-    actingDigit: "1",
-    actingLabel: "Single-Acting (Spring-Return / Fail-Safe)",
-    actingNote: "Designed for spring-return pneumatic actuators with a single air output port.",
-    threadDigit: "G",
-    threadLabel: "Electrical: M20 × 1.5 | Pneumatic: G ¼",
-    threadNote: "Standard IEC / European metric conduit and G-thread air connections.",
-    pneumaticBlock: "Siemens C73451-A430-D80 (Single-Acting Pneumatic Block)",
-    pneumaticUrl: "https://flonexis.com/Siemens/Siemens-C73451-A430-D80-Pneumatic-Block-(Single-Acting)-for-SIPART-PS2",
-    regionFocus: "International / IEC / Power & Chemical Plants",
-  },
-  {
-    brayCode: "6A-6DR5020-0NG00-0AA0",
-    siemensCode: "6DR5020-0NG00-0AA0",
-    actingDigit: "2",
-    actingLabel: "Double-Acting",
-    actingNote: "Designed for double-acting actuators controlling air pressure on both piston ports.",
-    threadDigit: "G",
-    threadLabel: "Electrical: M20 × 1.5 | Pneumatic: G ¼",
-    threadNote: "Standard IEC / European metric conduit and G-thread air connections.",
-    pneumaticBlock: "Siemens C73451-A430-D81 (Double-Acting Pneumatic Block)",
-    pneumaticUrl: "https://flonexis.com/Siemens/Siemens-C73451-A430-D81-Pneumatic-Block-(Double-Acting)-for-SIPART-PS2",
-    regionFocus: "International / IEC / Power & Chemical Plants",
-  },
-  {
-    brayCode: "6A-6DR5010-0NN00-0AA0",
-    siemensCode: "6DR5010-0NN00-0AA0",
-    actingDigit: "1",
-    actingLabel: "Single-Acting (Spring-Return / Fail-Safe)",
-    actingNote: "Designed for spring-return pneumatic actuators with a single air output port.",
-    threadDigit: "N",
-    threadLabel: "Electrical: ½-14 NPT | Pneumatic: ¼-18 NPT",
-    threadNote: "Standard North American / global oil & gas NPT conduit and air ports.",
-    pneumaticBlock: "Siemens C73451-A430-D80 (Single-Acting Pneumatic Block)",
-    pneumaticUrl: "https://flonexis.com/Siemens/Siemens-C73451-A430-D80-Pneumatic-Block-(Single-Acting)-for-SIPART-PS2",
-    regionFocus: "North America / Oil & Gas / NPT Plants",
-  },
-  {
-    brayCode: "6A-6DR5020-0NN00-0AA0",
-    siemensCode: "6DR5020-0NN00-0AA0",
-    actingDigit: "2",
-    actingLabel: "Double-Acting",
-    actingNote: "Designed for double-acting actuators controlling air pressure on both piston ports.",
-    threadDigit: "N",
-    threadLabel: "Electrical: ½-14 NPT | Pneumatic: ¼-18 NPT",
-    threadNote: "Standard North American / global oil & gas NPT conduit and air ports.",
-    pneumaticBlock: "Siemens C73451-A430-D81 (Double-Acting Pneumatic Block)",
-    pneumaticUrl: "https://flonexis.com/Siemens/Siemens-C73451-A430-D81-Pneumatic-Block-(Double-Acting)-for-SIPART-PS2",
-    regionFocus: "North America / Oil & Gas / NPT Plants",
-  },
+const CONFIGS = [
+  // Group 1: 4–20 mA (Non-HART), Non-Ex
+  { comm: "0", act: "1", ex: "N", thread: "G" },
+  { comm: "0", act: "2", ex: "N", thread: "G" },
+  { comm: "0", act: "1", ex: "N", thread: "N" },
+  { comm: "0", act: "2", ex: "N", thread: "N" },
+  // Group 2: HART (4–20 mA), Non-Ex
+  { comm: "1", act: "1", ex: "N", thread: "G" },
+  { comm: "1", act: "2", ex: "N", thread: "G" },
+  { comm: "1", act: "1", ex: "N", thread: "N" },
+  { comm: "1", act: "2", ex: "N", thread: "N" },
+  // Group 3: HART (4–20 mA), Intrinsically Safe (Ex i)
+  { comm: "1", act: "1", ex: "E", thread: "G" },
+  { comm: "1", act: "2", ex: "E", thread: "G" },
+  { comm: "1", act: "1", ex: "E", thread: "N" },
+  { comm: "1", act: "2", ex: "E", thread: "N" },
 ];
+
+const MODELS = CONFIGS.map((c) => {
+  const siemensCode = `6DR5${c.comm}${c.act}0-0${c.ex}${c.thread}00-0AA0`;
+  const brayCode = `6A-${siemensCode}`;
+  const isHart = c.comm === "1";
+  const isSingle = c.act === "1";
+  const isExI = c.ex === "E";
+  const isG = c.thread === "G";
+
+  return {
+    brayCode,
+    siemensCode,
+    commDigit: c.comm,
+    commShort: isHart ? "4–20 mA with HART" : "4–20 mA (Non-HART)",
+    commLabel: isHart ? "4–20 mA DC + HART Digital Communication" : "4–20 mA Analog (Without HART)",
+    commNote: isHart
+      ? "2-wire loop-powered with remote HART diagnostics & configuration"
+      : "2-wire loop-powered standard analog control signal",
+    actingDigit: c.act,
+    actingShort: isSingle ? "Single-Acting" : "Double-Acting",
+    actingLabel: isSingle ? "Single-Acting (Spring-Return / Fail-Safe)" : "Double-Acting",
+    actingNote: isSingle
+      ? "Designed for spring-return pneumatic actuators with a single air output port."
+      : "Designed for double-acting actuators controlling air pressure on both piston ports.",
+    exDigit: c.ex,
+    exShort: isExI ? "Ex i (Intrinsically Safe)" : "Non-Ex",
+    exLabel: isExI ? "Intrinsic Safety (Ex i — Requires Safety Barrier)" : "Non-Ex (General Purpose / Safe Area)",
+    exNote: isExI
+      ? "Certified Ex i for hazardous areas when paired with approved IS barriers."
+      : "For non-hazardous / safe-area installations only.",
+    threadDigit: c.thread,
+    threadLabel: isG ? "Electrical: M20 × 1.5 | Pneumatic: G ¼" : "Electrical: ½-14 NPT | Pneumatic: ¼-18 NPT",
+    threadShort: isG ? "M20×1.5 / G¼" : "½-14 NPT / ¼-18 NPT",
+    threadNote: isG
+      ? "Standard IEC / European metric conduit and G-thread air connections."
+      : "Standard North American / global oil & gas NPT conduit and air ports.",
+    elecThread: isG ? "M20 × 1.5" : "½-14 NPT",
+    pneuThread: isG ? "G ¼" : "¼-18 NPT",
+    pneumaticBlock: isSingle
+      ? "Siemens C73451-A430-D80 (Single-Acting Pneumatic Block)"
+      : "Siemens C73451-A430-D81 (Double-Acting Pneumatic Block)",
+    blockShort: isSingle ? "D80" : "D81",
+    pneumaticUrl: isSingle
+      ? "https://flonexis.com/Siemens/Siemens-C73451-A430-D80-Pneumatic-Block-(Single-Acting)-for-SIPART-PS2"
+      : "https://flonexis.com/Siemens/Siemens-C73451-A430-D81-Pneumatic-Block-(Double-Acting)-for-SIPART-PS2",
+    regionFocus: isG
+      ? "International / IEC / Power & Chemical Plants"
+      : "North America / Oil & Gas / NPT Plants",
+  };
+});
 
 function buildHtml(m) {
   return `<!DOCTYPE html>
@@ -165,14 +179,14 @@ function buildHtml(m) {
     background: #fff;
   }
   .spec-label { font-size: 7.2pt; text-transform: uppercase; color: #64748b; font-weight: 700; }
-  .spec-val { font-size: 9pt; font-weight: 600; color: #0f2942; margin-top: 1px; }
+  .spec-val { font-size: 8.8pt; font-weight: 600; color: #0f2942; margin-top: 1px; }
 
   .callout {
     background: #fff7ed;
     border: 1px solid #fdba74;
     padding: 9px 12px;
     margin: 8px 0;
-    font-size: 8.5pt;
+    font-size: 8.3pt;
   }
   .callout strong { color: #9a3412; }
 
@@ -252,7 +266,7 @@ function buildHtml(m) {
       <h1>Bray Series 6A — ${m.brayCode}</h1>
       <div class="equiv">
         <strong>Platform Cross-Reference:</strong> Siemens SIPART PS2 Equivalent Code <strong>${m.siemensCode}</strong><br />
-        <strong>Configuration:</strong> ${m.actingLabel} • 4–20 mA (Non-HART) • Polycarbonate IP66 / Type 4X • Non-Ex
+        <strong>Configuration:</strong> ${m.actingLabel} • ${m.commShort} • Polycarbonate IP66 / Type 4X • ${m.exShort}
       </div>
     </div>
 
@@ -280,10 +294,10 @@ function buildHtml(m) {
           <td>Piezo valve control; ultra-low air consumption</td>
         </tr>
         <tr>
-          <td class="code-cell">0</td>
+          <td class="code-cell">${m.commDigit}</td>
           <td>Communication Protocol</td>
-          <td>4–20 mA Analog (Without HART)</td>
-          <td>2-wire loop-powered standard control signal</td>
+          <td><strong>${m.commLabel}</strong></td>
+          <td>${m.commNote}</td>
         </tr>
         <tr>
           <td class="code-cell">${m.actingDigit}</td>
@@ -298,10 +312,10 @@ function buildHtml(m) {
           <td>Lightweight Makrolon housing (approx. 0.9 kg)</td>
         </tr>
         <tr>
-          <td class="code-cell">N</td>
+          <td class="code-cell">${m.exDigit}</td>
           <td>Explosion Protection</td>
-          <td>Non-Ex (General Purpose / Safe Area)</td>
-          <td>For non-hazardous area installations only</td>
+          <td><strong>${m.exLabel}</strong></td>
+          <td>${m.exNote}</td>
         </tr>
         <tr>
           <td class="code-cell">${m.threadDigit}</td>
@@ -334,7 +348,7 @@ function buildHtml(m) {
     <div class="spec-grid">
       <div class="spec-card">
         <div class="spec-label">Input Control Signal</div>
-        <div class="spec-val">4–20 mA DC, 2-wire (Non-HART)</div>
+        <div class="spec-val">${m.commShort}, 2-wire</div>
       </div>
       <div class="spec-card">
         <div class="spec-label">Pneumatic Supply Pressure</div>
@@ -345,8 +359,8 @@ function buildHtml(m) {
         <div class="spec-val">Piezo Valve (Zero Steady-State Bleed)</div>
       </div>
       <div class="spec-card">
-        <div class="spec-label">Ingress Protection</div>
-        <div class="spec-val">IP66 / NEMA Type 4X</div>
+        <div class="spec-label">Hazardous Area / Enclosure</div>
+        <div class="spec-val">${m.exShort} • IP66 / NEMA Type 4X</div>
       </div>
       <div class="spec-card">
         <div class="spec-label">Connection Threads</div>
@@ -396,8 +410,8 @@ function buildHtml(m) {
     <h2>3. Field Installation &amp; Auto-Initialization Checklist</h2>
     <ul class="clean">
       <li><strong>Verify Air Quality:</strong> Supply clean, dry, oil-free instrument air (ISO 8573-1 class recommended) regulated within 1.4–7 bar (20–100 psi) to protect the internal piezo valve assembly.</li>
-      <li><strong>Confirm Actuator Match:</strong> Confirm your actuator matches <strong>${m.actingLabel}</strong>. Plug unused exhaust/output ports properly with rated fittings for your thread standard (<strong>${m.threadDigit === "G" ? "G ¼" : "¼-18 NPT"}</strong>).</li>
-      <li><strong>Electrical Wiring:</strong> Connect 4–20 mA DC loop power observing polarity. Use an appropriate IP66 cable gland matching <strong>${m.threadDigit === "G" ? "M20 × 1.5" : "½-14 NPT"}</strong> to preserve enclosure sealing.</li>
+      <li><strong>Confirm Actuator Match:</strong> Confirm your actuator matches <strong>${m.actingLabel}</strong>. Plug unused exhaust/output ports properly with rated fittings for your thread standard (<strong>${m.pneuThread}</strong>).</li>
+      <li><strong>Electrical Wiring${m.exDigit === "E" ? " (Ex i Barrier Required)" : ""}:</strong> Connect ${m.commShort} loop power observing polarity${m.exDigit === "E" ? " via a certified intrinsically safe barrier" : ""}. Use an IP66 cable gland matching <strong>${m.elecThread}</strong>.</li>
       <li><strong>Mechanical Coupling:</strong> Ensure the feedback shaft/lever moves smoothly through the full stroke (0%–100%) without mechanical binding before starting auto-initialization (<code>AUT</code>).</li>
       <li><strong>Tight-Closing &amp; Travel Stops:</strong> Run automatic initialization after setting actuator direction and end-stops; confirm smooth tracking across 4 mA, 12 mA, and 20 mA test points.</li>
     </ul>
@@ -415,7 +429,7 @@ function buildHtml(m) {
         <tr>
           <td>Continuous air leak / hunting</td>
           <td>Contaminated air or worn pneumatic block / piezo valve</td>
-          <td>Check filter-regulator; inspect or replace pneumatic block (<code>${m.actingDigit === "1" ? "D80" : "D81"}</code>)</td>
+          <td>Check filter-regulator; inspect or replace pneumatic block (<code>${m.blockShort}</code>)</td>
         </tr>
         <tr>
           <td>Unit fails auto-initialization</td>
@@ -479,6 +493,12 @@ function buildHtml(m) {
 }
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "flonexis-pdf-"));
+const packLines = [
+  "# Scribd / LinkedIn Upload Pack — Bray Series 6A (6A-6DR5xxx)",
+  "",
+  "Copy-paste ready titles, descriptions, and tags for each generated 2-page PDF.",
+  "",
+];
 
 for (const m of MODELS) {
   const htmlPath = path.join(tmpDir, `${m.brayCode}.html`);
@@ -496,6 +516,18 @@ for (const m of MODELS) {
 
   const stats = fs.statSync(pdfPath);
   console.log(`Generated: ${pdfFileName} (${Math.round(stats.size / 1024)} KB)`);
+
+  packLines.push(
+    `## ${m.brayCode}`,
+    `- **File:** \`artifacts/ahwaz-website/public/datasheets/${pdfFileName}\``,
+    `- **Website URL:** https://flonexis.com/datasheets/${pdfFileName}`,
+    `- **Scribd Title:** ${m.brayCode} Datasheet & Decoder | Bray Series 6A (${m.siemensCode} Cross-Reference)`,
+    `- **Description:** Independent 2-page decoded reference datasheet for the Bray Series 6A smart valve positioner ${m.brayCode} (Siemens SIPART PS2 platform equivalent: ${m.siemensCode}). Configuration: ${m.actingShort}, ${m.commShort}, ${m.exShort}, ${m.threadShort}, IP66/Type 4X polycarbonate housing. Includes suffix decoder, specs, commissioning checklist, troubleshooting guide, and fast RFQ sheet. Quote in 30 minutes at https://flonexis.com/contact (sales@flonexis.com | WhatsApp +86 134 0065 5796).`,
+    `- **Tags:** ${m.brayCode}, ${m.siemensCode}, Bray Series 6A, SIPART PS2, Valve Positioner, Datasheet, ${m.actingShort}, ${m.commDigit === "1" ? "HART" : "4-20mA"}, ${m.exShort}`,
+    ""
+  );
 }
 
+fs.writeFileSync(PACK_PATH, packLines.join("\n"), "utf8");
 fs.rmSync(tmpDir, { recursive: true, force: true });
+console.log(`Wrote upload pack: ${PACK_PATH}`);
