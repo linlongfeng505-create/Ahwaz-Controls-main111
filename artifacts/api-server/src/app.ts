@@ -334,9 +334,42 @@ if (fs.existsSync(STATIC_DIR)) {
       mainEntityOfPage: { "@type": "WebPage", "@id": articleUrl },
     })}</script>`;
 
+          // Build internal links to related products (explicit recommendations + brand/category match)
+          const allProds = await db
+            .select({ id: productsTable.id, name: productsTable.name, brand: productsTable.brand, model: productsTable.model, category: productsTable.category })
+            .from(productsTable);
+          const recProdIds = new Set(Array.isArray(art.recommendedProductIds) ? art.recommendedProductIds : []);
+          const searchText = `${cleanTitle} ${art.brand || ""} ${art.category || ""} ${aContent.slice(0, 1500)}`.toLowerCase();
+          const relatedProds = [
+            ...allProds.filter((p) => recProdIds.has(p.id)),
+            ...allProds.filter((p) => {
+              if (recProdIds.has(p.id)) return false;
+              const catKey = (p.category || "").toLowerCase().trim();
+              const brandKey = (p.brand || "").toLowerCase().trim();
+              return (
+                (catKey.length >= 3 && searchText.includes(catKey)) ||
+                (brandKey.length >= 3 && searchText.includes(brandKey)) ||
+                (catKey === "siemens" && searchText.includes("sipart"))
+              );
+            }),
+          ].slice(0, 8);
+
+          const relatedProdsHtml = relatedProds.length > 0
+            ? `<section><h2>Related Products &amp; Spare Parts</h2><ul>${relatedProds.map((p) => {
+                const href = `${langPrefix}/${encodeURIComponent(p.category.replace(/\s+/g, "-"))}/${encodeURIComponent(p.name.replace(/\s+/g, "-"))}`;
+                return `<li><a href="${escapeHtml(href)}">${escapeHtml(p.name)}</a>${p.model ? ` (${escapeHtml(p.model)})` : ""}</li>`;
+              }).join("")}</ul></section>`
+            : "";
+
+          const coverHtml = art.coverData
+            ? `<img src="${escapeHtml(ogImage)}" alt="${escapeHtml(cleanTitle)}" />`
+            : "";
+
           ssrBodyHtml = `<main><article>
   <h1>${escapeHtml(cleanTitle)}</h1>
+  ${coverHtml}
   ${renderMarkdownAsBasicHtml(aContent)}
+  ${relatedProdsHtml}
   <p><a href="${langPrefix}/articles">Back to Technical Articles</a> | <a href="${langPrefix}/products">Browse Products</a></p>
 </article></main>`;
         } else {
@@ -446,12 +479,46 @@ if (fs.existsSync(STATIC_DIR)) {
           const specsHtml = pSpecs.length > 0
             ? `<h2>Specifications</h2><ul>${pSpecs.map((s) => `<li>${escapeHtml(String(s))}</li>`).join("")}</ul>`
             : "";
+          // Build internal links to related products (explicit + same category) and matching technical articles
+          const recProdIds = new Set(Array.isArray(prod.recommendedProductIds) ? prod.recommendedProductIds : []);
+          const relatedProds = [
+            ...allProducts.filter((r) => r.id !== prod.id && recProdIds.has(r.id)),
+            ...allProducts.filter((r) => r.id !== prod.id && !recProdIds.has(r.id) && r.category === prod.category),
+          ].slice(0, 6);
+
+          const relatedProdsHtml = relatedProds.length > 0
+            ? `<section><h2>Related Products</h2><ul>${relatedProds.map((r) => {
+                const href = `${langPrefix}/${encodeURIComponent(r.category.replace(/\s+/g, "-"))}/${encodeURIComponent(r.name.replace(/\s+/g, "-"))}`;
+                return `<li><a href="${escapeHtml(href)}">${escapeHtml(r.name)}</a></li>`;
+              }).join("")}</ul></section>`
+            : "";
+
+          const pubArticles = await db
+            .select({ slug: articlesTable.slug, title: articlesTable.title, brand: articlesTable.brand, category: articlesTable.category })
+            .from(articlesTable)
+            .where(eq(articlesTable.published, true));
+          const prodKey = (prod.category || "").toLowerCase().trim();
+          const relatedArts = pubArticles
+            .filter((a) => {
+              const txt = `${a.title} ${a.brand || ""} ${a.category || ""}`.toLowerCase();
+              return (prodKey.length >= 3 && txt.includes(prodKey)) || (prodKey === "siemens" && txt.includes("sipart"));
+            })
+            .slice(0, 4);
+          const relatedArtsHtml = relatedArts.length > 0
+            ? `<section><h2>Related Technical Guides</h2><ul>${relatedArts.map((a) => {
+                const href = `${langPrefix}/articles/${encodeURIComponent(a.slug)}`;
+                return `<li><a href="${escapeHtml(href)}">${escapeHtml(cleanHeading(a.title))}</a></li>`;
+              }).join("")}</ul></section>`
+            : "";
+
           ssrBodyHtml = `<main><article>
   <h1>${escapeHtml(pName)}</h1>
   ${imagesHtml}
   ${metaParts.length > 0 ? `<p>${metaParts.join(" | ")}</p>` : ""}
   <p>${escapeHtml(pDesc)}</p>
   ${specsHtml}
+  ${relatedProdsHtml}
+  ${relatedArtsHtml}
   <p><a href="${langPrefix}/products">All Products</a> | <a href="${langPrefix}/contact">Request a Quote</a></p>
 </article></main>`;
         } else {
