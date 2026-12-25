@@ -3,6 +3,9 @@ Allow: /
 Allow: /api/products
 Allow: /api/articles
 Allow: /api/settings
+Allow: /datasheets/
+Allow: /llms.txt
+Allow: /llms-full.txt
 
 # Disallow private admin panels and sensitive internal API routes
 Disallow: /admin
@@ -11,6 +14,25 @@ Disallow: /api/admin/
 Disallow: /api/auth/
 Disallow: /api/submissions
 Disallow: /api/visit
+
+# Explicitly welcome AI Search & Answer Engine crawlers
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
 
 # Sitemap location for Googlebot, Bingbot and search engines
 Sitemap: https://flonexis.com/sitemap.xml

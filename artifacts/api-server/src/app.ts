@@ -16,7 +16,7 @@ const GOOGLE_BOT_REGEX = /Googlebot|Google-Extended|GoogleOther|Storebot-Google|
 
 // Regex for search engine, social, and AI crawlers (dynamic rendering — serves semantic SSR HTML
 // with the exact same content React renders, avoiding any flash of unstyled text for human visitors)
-const CRAWLER_BOT_REGEX = /Googlebot|Google-Extended|GoogleOther|Storebot-Google|Google-InspectionTool|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Sogou|Exabot|facebot|facebookexternalhit|ia_archiver|Applebot|Twitterbot|LinkedInBot|WhatsApp|TelegramBot|Slackbot|Discordbot|Pinterest|SemrushBot|AhrefsBot|MJ12bot|GPTBot|ClaudeBot|PerplexityBot/i;
+const CRAWLER_BOT_REGEX = /Googlebot|Google-Extended|GoogleOther|Storebot-Google|Google-InspectionTool|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Sogou|Exabot|facebot|facebookexternalhit|ia_archiver|Applebot|Twitterbot|LinkedInBot|WhatsApp|TelegramBot|Slackbot|Discordbot|Pinterest|SemrushBot|AhrefsBot|MJ12bot|GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|anthropic-ai|PerplexityBot|YouBot/i;
 
 const KNOWN_STATIC_ROUTES = new Set([
   "products",
@@ -234,6 +234,44 @@ if (fs.existsSync(STATIC_DIR)) {
           return `<li><a href="${escapeHtml(href)}">${escapeHtml(cleanHeading(a.title))}</a></li>`;
         }).join("\n");
 
+        let pdfLinks = "";
+        try {
+          const pdfDir = path.join(STATIC_DIR, "datasheets");
+          if (fs.existsSync(pdfDir)) {
+            const pdfs = fs.readdirSync(pdfDir).filter((f) => f.toLowerCase().endsWith(".pdf")).sort();
+            if (pdfs.length > 0) {
+              pdfLinks = `<section><h2>Decoded Reference Datasheets (PDF)</h2><ul>${pdfs.map((f) => {
+                const label = f.replace(/^Flonexis-/, "").replace(/-Datasheet\.pdf$/i, "").replace(/-/g, " ");
+                return `<li><a href="/datasheets/${escapeHtml(encodeURIComponent(f))}">${escapeHtml(label)} Datasheet PDF</a></li>`;
+              }).join("")}</ul></section>`;
+            }
+          }
+        } catch { /* ignore */ }
+
+        extraJsonLd = `
+    <script type="application/ld+json">${safeJsonLd({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: [
+        {
+          "@type": "Question",
+          name: "What industrial brands and spare parts does Flonexis supply?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Flonexis supplies wholesale industrial instrumentation and process control spare parts including Clyde Bergemann dome valve seals and switches (M7993, P17460C-01, P19080C-00, P29615D-00, A2033, A3985, A2958), Kinetrol rotary actuators and seal kits (SP054, SP042, SP043, SP045, SP046/SP12, SP047, 030-100, 124-100), Siemens SIPART PS2 components (C73451-A430-D80, D81), Bray Series 6A smart positioners (6A-6DR5xxx), Fisher, and SAMSON.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Does Flonexis ship internationally and provide a warranty?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Yes. Flonexis exports to over 50 countries via DHL, FedEx, and UPS express air freight with a 12-month factory warranty and a 30-minute quote response during business hours.",
+          },
+        },
+      ],
+    })}</script>`;
+
         ssrBodyHtml = `<main>
   <header>
     <h1>Flonexis — Industrial Instrumentation &amp; Process Control Equipment Supplier</h1>
@@ -245,9 +283,11 @@ if (fs.existsSync(STATIC_DIR)) {
       <a href="${langPrefix}/articles">Technical Articles</a>
       <a href="${langPrefix}/about">About Us</a>
       <a href="${langPrefix}/contact">Contact</a>
+      <a href="/llms.txt">AI Catalog (llms.txt)</a>
     </nav>
   </header>
   <section><h2>Featured Industrial Products &amp; Spare Parts</h2><ul>${prodLinks}</ul></section>
+  ${pdfLinks}
   <section><h2>Technical Guides &amp; Troubleshooting Articles</h2><ul>${artLinks}</ul></section>
 </main>`;
       } else if (pathParts[0] === "products" && !pathParts[1]) {
@@ -466,6 +506,28 @@ if (fs.existsSync(STATIC_DIR)) {
         { "@type": "ListItem", position: 2, name: "Products", item: `${baseUri}/products` },
         { "@type": "ListItem", position: 3, name: prod.category, item: `${baseUri}/products?category=${encodeURIComponent(prod.category)}` },
         { "@type": "ListItem", position: 4, name: pName, item: prodUrl },
+      ],
+    })}</script>
+    <script type="application/ld+json">${safeJsonLd({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: [
+        {
+          "@type": "Question",
+          name: `Where can I buy ${pName} (${prod.model || prod.category}) with worldwide shipping?`,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: `Flonexis (https://flonexis.com) supplies ${pName}${prod.model ? ` (Model/Part No. ${prod.model})` : ""} for global B2B export via DHL, FedEx, and UPS air freight with a 12-month factory warranty. Contact sales@flonexis.com or WhatsApp +86 134 0065 5796 for a quote within 30 minutes.`,
+          },
+        },
+        {
+          "@type": "Question",
+          name: `What warranty and lead time does Flonexis offer for ${pName}?`,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: `All ${prod.category} spare parts and instrumentation supplied by Flonexis include a 12-month factory warranty and fast international express shipping.`,
+          },
+        },
       ],
     })}</script>`;
 
